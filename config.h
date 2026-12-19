@@ -1,5 +1,5 @@
 // Reboot delay after SET
-#define SECRET_TIMEOUT 5000
+#define SECRET_TIMEOUT 240000
 
 // Reboot delay after GET
 #define REBOOT_TIMEOUT 1000
