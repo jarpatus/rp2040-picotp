@@ -1,0 +1,43 @@
+#!/bin/sh
+set -u
+
+# Settings
+LBU_CONF=/etc/lbu/lbu.conf
+VID=2e8a
+PID=000a
+
+# Find PicOTP
+DEV="/dev/null"
+for tty in /sys/class/tty/ttyACM*; do
+	[ -e "$tty" ] || continue
+	d="$tty/device/.."
+	if [ "$(cat "$d/idVendor" 2>/dev/null)" = "$VID" ] && [ "$(cat "$d/idProduct" 2>/dev/null)" = "$PID" ]; then
+		DEV="/dev/$(basename "$tty")"
+		break
+	fi
+done
+if [ -z "$DEV" ] || [ "$DEV" = "/dev/null" ]; then
+	printf 'PicOTP device not found!\n' >&2
+else
+	printf 'PicOTP device found: %s\n' "$DEV" >&2
+fi
+
+# Get apkovl password
+password=$(. "$LBU_CONF" && echo "$PASSWORD")
+if [ -z "$password" ]; then
+	printf 'Could not get apkovl password from: %s\n' "$LBU_CONF" >&2
+else
+	printf 'Got apkovl password from: %s\n' "$LBU_CONF" >&2
+fi
+
+# Send password to RP2040
+printf 'SET\n%s\n' "$password" > "$DEV"
+if [ "$?" -ne 0 ]; then
+	printf 'Could not send password to: %s\n' "$DEV" >&2
+else
+	printf 'Sent password to: %s\n' "$DEV" >&2
+fi
+
+# Reboot
+printf "Rebooting...\n" >&2
+reboot

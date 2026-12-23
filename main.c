@@ -15,7 +15,7 @@ static void read_line(char *buf, size_t max_len) {
 int main(void) {
     static char command[CMD_BUF_LEN];
     static char data[SECRET_BUF_LEN];
-    
+
     platform_init();
     platform_led(false, true, false);
 
@@ -51,6 +51,6 @@ int main(void) {
 
         // Unknown command
         printf("Unknown command.\n\n");
-        
+
     }
 }
