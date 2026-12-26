@@ -25,13 +25,27 @@ onboard RGB LED for status:
 | Blue   | Receiving a secret |
 | Red    | Secret stored |
 | White  | Secret read, about to reboot |
+| Off    | Rebooting (via `REBOOT`) |
 
 The core firmware doesn't depend on Tiny 2040-specific hardware and probably works just fine with 
 other similar rp2040 USB-devices, just edit config.h and CMakeLists.txt as needed.
 
 ## Protocol
 
-Plain ASCII over USB serial. Two commands are supported:
+Plain ASCII over USB serial. The device is silent until it receives a recognized command —
+nothing is printed on startup, and unrecognized input gets no reply at all. This is deliberate:
+a getty mistakenly spawned on the device's tty will probe it with a login prompt, and with no
+reply to bounce off of, nothing happens instead of a runaway exchange (see Troubleshooting).
+
+Four commands are supported:
+
+**`HELLO`**
+```
+HELLO
+```
+Replies with `picotp`. A liveness/identity check — lets a host script confirm it's actually
+talking to picotp before trusting the device, since otherwise the device gives no sign of life
+at all until it recognizes a command.
 
 **`SET`**
 ```
@@ -48,6 +62,12 @@ GET
 Reads out the stored secret and reboots the device immediately so the secret will be forgotten from 
 the rp2040.
 
+**`REBOOT`**
+```
+REBOOT
+```
+Reboots the device right away, forgetting whatever secret it was holding.
+
 ### Example
 
 Using [picocom](https://github.com/npat-efault/picocom) to talk to the device directly:
@@ -60,24 +80,22 @@ SET
 foobar
 Secret (6 bytes) is set.
 
-Ready to receive command.
 GET
 foobar
 ```
 
 ## Troubleshooting
 
-**Device spams "Unknown command." in a tight loop with no input, and eventually disconnects:** check whether a getty is configured to respawn on the device's tty. On OpenRC/sysvinit hosts:
+**A getty is respawning on the device's tty:** the firmware stays silent on unrecognized input specifically so a getty's login prompt gets no reply to bounce off of, but it's still wasting cycles fighting the firmware for the port and should be removed. On OpenRC/sysvinit hosts:
 ```
 grep ttyACM /etc/inittab
 ```
-If a line like `ttyACM0::respawn:/sbin/getty ...` shows up, remove it — the getty fights the firmware over the same port every time it (re)spawns, which looks exactly like random noise and spontaneous reboots. Reload init after removing it (`kill -HUP 1`) rather than rebooting the whole host.
+If a line like `ttyACM0::respawn:/sbin/getty ...` shows up, remove it — the getty fights the firmware over the same port every time it (re)spawns. Reload init after removing it (`kill -HUP 1`) rather than rebooting the whole host.
 
-**The getty line keeps coming back after every reboot, even after removing it from `/etc/inittab`:** this is `mdev` re-adding it, not a persistence issue. Alpine's `mdev` has a hotplug rule meant for USB-to-serial console adapters: whenever a new tty device node appears, it appends a respawn line to `/etc/inittab` and HUPs init automatically. Since the picotp device re-enumerates on every boot, the line gets reinserted every time regardless of your edit. Check:
+**The getty line keeps coming back after every reboot, even after removing it from `/etc/inittab`:** diskless mode, not mdev — the root filesystem is rebuilt from scratch on every boot, so any edit not captured via `lbu commit` simply reverts. Remove the line, then:
 ```
-grep -i tty /etc/mdev.conf
+lbu commit
 ```
-and narrow or remove whichever rule matches `ttyACM*` so it stops firing for this device (keep it for `ttyUSB*` etc. if you rely on it elsewhere). Remember to `lbu commit` the fix — in diskless mode, an uncommitted edit reverts on reboot just as surely as mdev re-adding it would.
 
 # Alpine Linux (diskless)
 
@@ -99,8 +117,7 @@ without it.
 2. Add the `picotp` feature to `/etc/mkinitfs/mkinitfs.conf`'s `features=` line (see
    `scripts/alpine/etc/mkinitfs/mkinitfs.conf.picotp` for an example) — merge it in, don't
    overwrite your existing `mkinitfs.conf`.
-3. Regenerate the initramfs so the new feature and hook are actually baked in (stock `mkinitfs`
-   is enough, no custom invocation needed):
+3. Regenerate the initramfs.
    ```
    mkinitfs
    ```
@@ -112,4 +129,3 @@ without it.
 From then on, run `/usr/local/sbin/reboot-picotp` before rebooting the host — it reads the
 apkovl password from `/etc/lbu/lbu.conf`, sends it to the picotp device, and reboots
 unconditionally regardless of whether the send succeeded.
-

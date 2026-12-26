@@ -22,8 +22,15 @@ int main(void) {
     while (1) {
 
         // Read command
-        printf("Ready to receive command.\n");
+        secure_wipe(command, sizeof(command));
+        secure_wipe(data, sizeof(data));
         read_line(command, sizeof(command));
+
+        // Handle HELLO
+        if (strcmp(command, "HELLO") == 0) {
+            printf("picotp\n");
+            continue;
+        }
 
         // Handle SET
         if (strcmp(command, "SET") == 0) {
@@ -33,8 +40,6 @@ int main(void) {
             platform_led(true, false, false);
             platform_schedule_reboot(SECRET_TIMEOUT);
             printf("Secret (%lu bytes) is set.\n\n", strlen(data));
-            secure_wipe(command, sizeof(command));
-            secure_wipe(data, sizeof(data));
             continue;
         }
 
@@ -44,13 +49,16 @@ int main(void) {
             printf("%s\n", data);
             platform_led(true, true, true);
             platform_schedule_reboot(REBOOT_TIMEOUT);
-            secure_wipe(command, sizeof(command));
-            secure_wipe(data, sizeof(data));
             continue;
         }
 
-        // Unknown command
-        printf("Unknown command.\n\n");
+        // Handle REBOOT
+        if (strcmp(command, "REBOOT") == 0) {
+            printf("Rebooting.\n");
+            platform_led(false, false, false);
+            platform_schedule_reboot(REBOOT_TIMEOUT);
+            continue;
+        }
 
     }
 }

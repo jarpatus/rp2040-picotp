@@ -1,7 +1,7 @@
 // Reboot delay after SET
 #define SECRET_TIMEOUT 240000
 
-// Reboot delay after GET
+// Reboot delay after GET or REBOOT
 #define REBOOT_TIMEOUT 1000
 
 // Status LED pins
